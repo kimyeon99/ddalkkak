@@ -32,20 +32,26 @@ export async function loadKeyboardModel(url: string) {
 }
 
 /** 모델 키캡에 글자 아틀라스 UV를 입힌다. 위를 향한 면은 셀에 투영, 옆면은 셀 배경색 한 점. */
-function capFromModel(src: BufferGeometry, cell: [number, number, number, number], wTop: number, dTop: number) {
+function capFromModel(src: BufferGeometry, cell: [number, number, number, number]) {
   const g = src.clone();
   const p = g.attributes.position, n = g.attributes.normal;
+  // 위를 향한 면 전체(둥근 모서리 포함)의 크기에 글자 셀을 맞춘다. 가장자리에서 글자가 늘어나지 않게.
+  let maxX = 0, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < p.count; i++) {
+    if (n.getY(i) <= 0.55) continue;
+    maxX = Math.max(maxX, Math.abs(p.getX(i)));
+    minZ = Math.min(minZ, p.getZ(i)); maxZ = Math.max(maxZ, p.getZ(i));
+  }
+  const wTop = maxX * 2, dTop = maxZ - minZ, zMid = (maxZ + minZ) / 2;
   const [u0, v0, u1, v1] = cell;
   const uv = new Float32Array(p.count * 2);
-  const zShift = -0.06;
+  // 옆면도 같은 투영을 쓴다: 셀 가장자리(배경색)로 모여서 글자가 번지지 않는다
+  const pad = 0.01;
   for (let i = 0; i < p.count; i++) {
-    if (n.getY(i) > 0.55) {
-      uv[i * 2] = u0 + (u1 - u0) * Math.min(1, Math.max(0, p.getX(i) / wTop + 0.5));
-      uv[i * 2 + 1] = v1 - (v1 - v0) * Math.min(1, Math.max(0, (p.getZ(i) - zShift) / dTop + 0.5));
-    } else {
-      uv[i * 2] = u0 + (u1 - u0) * 0.02;
-      uv[i * 2 + 1] = v0 + (v1 - v0) * 0.04;
-    }
+    const fx = Math.min(1 - pad, Math.max(pad, p.getX(i) / wTop + 0.5));
+    const fz = Math.min(1 - pad, Math.max(pad, (p.getZ(i) - zMid) / dTop + 0.5));
+    uv[i * 2] = u0 + (u1 - u0) * fx;
+    uv[i * 2 + 1] = v1 - (v1 - v0) * fz;
   }
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   return g;
@@ -120,6 +126,7 @@ export class Keyboard {
   private readonly caseMat: MeshPhysicalMaterial | MeshToonMaterial;
   private readonly plateMat: MeshStandardMaterial | MeshToonMaterial;
   private caseBottomMat: MeshPhysicalMaterial | null = null;
+  private chamferMat: MeshPhysicalMaterial | null = null;
   private readonly housingMat: MeshStandardMaterial | MeshToonMaterial;
   private readonly outlineMat: MeshBasicMaterial | null;
   private readonly atlas;
@@ -212,7 +219,14 @@ export class Keyboard {
     bottomMat.color.multiplyScalar(0.78);
     this.caseBottomMat = bottomMat;
     const rubber = new MeshStandardMaterial({ color: '#2a2a2c', roughness: 0.9 });
-    const parts: [string, Material][] = [['case_top', this.caseMat], ['case_bottom', bottomMat], ['plate', this.plateMat]];
+    // 다이아몬드 컷 모서리: 케이스 색을 밝게 한 거울 같은 금속
+    const chamferMat = new MeshPhysicalMaterial({ color: (this.caseMat as MeshPhysicalMaterial).color.clone().lerp(new Color('#ffffff'), 0.45), metalness: 1, roughness: 0.1 });
+    this.chamferMat = chamferMat;
+    // case_top 은 재질이 둘이라 두 조각으로 온다. 꼭짓점이 적은 쪽이 깎인 모서리 띠.
+    const topParts = [...MODEL!.keys()].filter((k) => k.startsWith('case_top'))
+      .sort((x, y) => MODEL!.get(y)!.attributes.position.count - MODEL!.get(x)!.attributes.position.count);
+    const parts: [string, Material][] = [['case_bottom', bottomMat], ['plate', this.plateMat]];
+    topParts.forEach((k, i) => parts.push([k, i === 0 ? this.caseMat : chamferMat]));
     for (let i = 0; i < 4; i++) parts.push([`foot_${i}`, rubber]);
     for (const [name, mat] of parts) {
       const g = MODEL!.get(name);
@@ -283,7 +297,7 @@ export class Keyboard {
       const built = buildKeycap(def.w, def.row, cell, this.look.profile);
       const { shape } = built;
       const modelCap = this.useModel ? MODEL!.get(`cap_${String(def.w).replace('.', 'p')}_${def.row}`) : undefined;
-      const geo = modelCap ? capFromModel(modelCap, cell, shape.wTop, shape.dTop) : built.geo;
+      const geo = modelCap ? capFromModel(modelCap, cell) : built.geo;
       if (modelCap) built.geo.dispose();
       const mesh = new Mesh(geo, this.capMat);
       mesh.castShadow = true;
@@ -309,6 +323,7 @@ export class Keyboard {
     this.atlas.redraw(t);
     this.caseMat.color.set(t.case);
     this.caseBottomMat?.color.set(t.case).multiplyScalar(0.78);
+    this.chamferMat?.color.set(t.case).lerp(new Color('#ffffff'), 0.45);
     this.plateMat.color.set(t.plate);
   }
 

@@ -1,4 +1,4 @@
-import { CHERRY, LOW, type Profile } from './keycapGeometry';
+import { CHERRY, LOW, SA, type Profile } from './keycapGeometry';
 import { THEMES, type Theme } from './legends';
 
 // 키보드 디자인 시안. 2단계에서 고른다.
@@ -24,9 +24,9 @@ export interface Look {
 
 export const LOOKS: Look[] = [
   {
-    id: 'classic', name: '지금 디자인', desc: '크림 키캡 · 체리 높이 · 알루미늄',
-    theme: THEMES[0], profile: CHERRY, bezel: 1.1, caseH: 2.0, capLift: 0.75, caseRadius: 0.9,
-    caseMetal: 0.85, caseRough: 0.38, capRough: 0.62, toon: false, knob: false, bodyClass: 'bg-paper', envIntensity: 0.7, lightIntensity: 2.8,
+    id: 'classic', name: '지금 디자인', desc: '크림 키캡 · SA 높이 · 알루미늄',
+    theme: THEMES[0], profile: SA, bezel: 1.1, caseH: 2.0, capLift: 0.75, caseRadius: 0.9,
+    caseMetal: 0.85, caseRough: 0.38, capRough: 0.62, toon: false, knob: false, bodyClass: 'bg-paper', envIntensity: 0.45, lightIntensity: 3.8,
   },
   {
     id: 'studio', name: '스튜디오 실사', desc: '제품 사진처럼 · 화이트 케이스 · 노브',
