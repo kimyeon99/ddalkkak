@@ -3,7 +3,7 @@ import {
   Color, DirectionalLight, Fog, Group, Mesh, MeshToonMaterial, PlaneGeometry, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Texture, Timer, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { Keyboard, type Key } from './keyboard/keyboard';
+import { Keyboard, loadKeyboardModel, type Key } from './keyboard/keyboard';
 import { CODE_ALIAS, LAYOUT_W } from './keyboard/layout';
 import { buildContactShadow, buildDesk } from './scene/desk';
 import { buildStudioEnv, KEY_LIGHT_DIR } from './scene/studio';
@@ -46,6 +46,7 @@ const DESIGNS = [
 ];
 const startDesign = Math.max(0, DESIGNS.findIndex((d) => LOOKS[d.look].id === new URLSearchParams(location.search).get('look')));
 
+await loadKeyboardModel(`${import.meta.env.BASE_URL}models/keyboard.glb`);
 let keyboard = new Keyboard(renderer, LOOKS[DESIGNS[startDesign].look]);
 const kbPivot = new Group(); // 회전 중심을 키보드 가운데로
 kbPivot.position.copy(LOOK_AT);

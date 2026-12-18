@@ -7,6 +7,49 @@ import { KEYS, LAYOUT_H, LAYOUT_W, type KeyDef } from './layout';
 import { buildKeycap, U } from './keycapGeometry';
 import { buildAtlas, THEMES, type Theme } from './legends';
 import { LOOKS, type Look } from './looks';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+
+// Blender로 만든 모델(tools/blender/build_keyboard.py). '지금 디자인'(크림/먹)에서만 쓴다.
+let MODEL: Map<string, BufferGeometry> | null = null;
+
+export async function loadKeyboardModel(url: string) {
+  try {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    const map = new Map<string, BufferGeometry>();
+    gltf.scene.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.updateMatrixWorld(true);
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      map.set(o.name, g);
+    });
+    MODEL = map;
+  } catch (e) {
+    console.warn('키보드 모델을 못 불러와 코드로 만든 모양을 씁니다', e);
+  }
+}
+
+/** 모델 키캡에 글자 아틀라스 UV를 입힌다. 위를 향한 면은 셀에 투영, 옆면은 셀 배경색 한 점. */
+function capFromModel(src: BufferGeometry, cell: [number, number, number, number], wTop: number, dTop: number) {
+  const g = src.clone();
+  const p = g.attributes.position, n = g.attributes.normal;
+  const [u0, v0, u1, v1] = cell;
+  const uv = new Float32Array(p.count * 2);
+  const zShift = -0.06;
+  for (let i = 0; i < p.count; i++) {
+    if (n.getY(i) > 0.55) {
+      uv[i * 2] = u0 + (u1 - u0) * Math.min(1, Math.max(0, p.getX(i) / wTop + 0.5));
+      uv[i * 2 + 1] = v1 - (v1 - v0) * Math.min(1, Math.max(0, (p.getZ(i) - zShift) / dTop + 0.5));
+    } else {
+      uv[i * 2] = u0 + (u1 - u0) * 0.02;
+      uv[i * 2 + 1] = v0 + (v1 - v0) * 0.04;
+    }
+  }
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  return g;
+}
 
 // 만화풍: 3단계 명암
 function toonGradient() {
@@ -76,6 +119,7 @@ export class Keyboard {
   private readonly capMat: MeshPhysicalMaterial | MeshToonMaterial;
   private readonly caseMat: MeshPhysicalMaterial | MeshToonMaterial;
   private readonly plateMat: MeshStandardMaterial | MeshToonMaterial;
+  private caseBottomMat: MeshPhysicalMaterial | null = null;
   private readonly housingMat: MeshStandardMaterial | MeshToonMaterial;
   private readonly outlineMat: MeshBasicMaterial | null;
   private readonly atlas;
@@ -159,7 +203,28 @@ export class Keyboard {
     this.atlas.texture.dispose();
   }
 
+  private get useModel() {
+    return !!MODEL && this.look.id === 'classic';
+  }
+
+  private buildCaseFromModel() {
+    const bottomMat = (this.caseMat as MeshPhysicalMaterial).clone();
+    bottomMat.color.multiplyScalar(0.78);
+    this.caseBottomMat = bottomMat;
+    const rubber = new MeshStandardMaterial({ color: '#2a2a2c', roughness: 0.9 });
+    const parts: [string, Material][] = [['case_top', this.caseMat], ['case_bottom', bottomMat], ['plate', this.plateMat]];
+    for (let i = 0; i < 4; i++) parts.push([`foot_${i}`, rubber]);
+    for (const [name, mat] of parts) {
+      const g = MODEL!.get(name);
+      if (!g) continue;
+      const mesh = new Mesh(g.clone(), mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+  }
+
   private buildCase() {
+    if (this.useModel) { this.buildCaseFromModel(); this.buildHousings(); return; }
     const w = this.width, d = this.depth;
     // 케이스 벽: 바깥 둥근 사각형에서 안쪽을 뚫어 압출
     const CASE_H = this.look.caseH, PLATE_Y = this.plateY;
@@ -192,6 +257,11 @@ export class Keyboard {
     plate.receiveShadow = true;
     this.group.add(plate);
 
+    this.buildHousings();
+  }
+
+  private buildHousings() {
+    const PLATE_Y = this.plateY;
     // 스위치 하우징(키캡 아래 틈으로 보이는 부분)
     const housingH = Math.min(0.55, this.look.capLift - 0.02);
     const housingGeo = new RoundedBoxGeometry(1.4, housingH, 1.4, 2, Math.min(0.08, housingH / 2 - 0.01));
@@ -210,7 +280,11 @@ export class Keyboard {
     const x0 = -(LAYOUT_W * U) / 2, z0 = -(LAYOUT_H * U) / 2;
     for (const def of this.keyDefs) {
       const cell = this.atlas.cells.get(def.code)!;
-      const { geo, shape } = buildKeycap(def.w, def.row, cell, this.look.profile);
+      const built = buildKeycap(def.w, def.row, cell, this.look.profile);
+      const { shape } = built;
+      const modelCap = this.useModel ? MODEL!.get(`cap_${String(def.w).replace('.', 'p')}_${def.row}`) : undefined;
+      const geo = modelCap ? capFromModel(modelCap, cell, shape.wTop, shape.dTop) : built.geo;
+      if (modelCap) built.geo.dispose();
       const mesh = new Mesh(geo, this.capMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -234,6 +308,7 @@ export class Keyboard {
     const t: Theme = THEMES[this.themeIndex];
     this.atlas.redraw(t);
     this.caseMat.color.set(t.case);
+    this.caseBottomMat?.color.set(t.case).multiplyScalar(0.78);
     this.plateMat.color.set(t.plate);
   }
 
