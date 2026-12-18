@@ -8,13 +8,12 @@ export interface QualitySettings {
   shadowMapSize: number;
   envSize: number;
   woodSize: number;
-  ao: boolean; // 틈새 그림자 후처리
 }
 
 const PRESETS: Record<Tier, Omit<QualitySettings, 'tier'>> = {
-  high: { maxDpr: 2, shadows: true, shadowMapSize: 2048, envSize: 512, woodSize: 1024, ao: true },
-  medium: { maxDpr: 1.5, shadows: true, shadowMapSize: 1024, envSize: 256, woodSize: 1024, ao: true },
-  low: { maxDpr: 1, shadows: false, shadowMapSize: 512, envSize: 256, woodSize: 512, ao: false },
+  high: { maxDpr: 2, shadows: true, shadowMapSize: 2048, envSize: 512, woodSize: 1024 },
+  medium: { maxDpr: 1.5, shadows: true, shadowMapSize: 1024, envSize: 256, woodSize: 1024 },
+  low: { maxDpr: 1, shadows: false, shadowMapSize: 512, envSize: 256, woodSize: 512 },
 };
 
 export function settingsFor(tier: Tier): QualitySettings {

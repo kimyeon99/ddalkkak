@@ -14,7 +14,6 @@ import { SWITCHES, type SizeClass, type SwitchId } from './audio/synth';
 import { FrameMonitor, initialTier, lower, settingsFor, type QualitySettings, type Tier } from './quality';
 import { THEMES } from './keyboard/legends';
 import { LOOKS } from './keyboard/looks';
-import { backdrop, Post } from './scene/post';
 
 // 배경은 CSS(2D)로 그리고, 3D 캔버스는 투명하게 겹친다.
 const container = document.getElementById('stage')!;
@@ -29,12 +28,6 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = PCFShadowMap;
 
 const scene = new Scene();
-const BACKDROPS: Record<string, Texture> = {
-  'bg-paper': backdrop([[0, '#f6f0e8'], [0.55, '#ece3d7'], [1, '#dccfbf']]),
-  'bg-studio': backdrop([[0, '#3b5578'], [0.55, '#1d2b40'], [1, '#0f1622']]),
-  'bg-toon': backdrop([[0, '#f3e6ff'], [1, '#f3e6ff']], '#e2cdf7'),
-  'bg-slim': backdrop([[0, '#e9ebef'], [1, '#d5d8de']]),
-};
 
 // 카메라는 고정. 물체만 돌린다.
 const camera = new PerspectiveCamera(26, 1, 1, 400);
@@ -114,8 +107,6 @@ function applyQuality(tier: Tier) {
   quality = settingsFor(tier);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxDpr));
   renderer.shadowMap.enabled = quality.shadows;
-  post ??= new Post(renderer, scene, camera);
-  post.setAO(quality.ao);
   light.castShadow = quality.shadows;
   if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null as never; }
   light.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
@@ -138,8 +129,6 @@ function applyQuality(tier: Tier) {
   markDirty();
 }
 
-let post: Post;
-
 const monitor = new FrameMonitor(() => {
   const next = lower(quality.tier);
   if (next) applyQuality(next);
@@ -150,12 +139,11 @@ let fogRange: [number, number] = [80, 180];
 function resize() {
   const w = container.clientWidth, h = container.clientHeight;
   renderer.setSize(w, h, false);
-  post?.setSize(w, h);
   camera.aspect = w / h;
   const portrait = camera.aspect < 1;
   const vFov = MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
-  const margin = portrait ? 1.05 : step === 'type' ? 1.25 : 1.02; // 고르는 단계에선 키캡이 크게 보이게 더 가까이
+  const margin = portrait ? 1.05 : 1.25;
   const needW = (keyboard.width * margin) / 2 / Math.tan(hFov / 2);
   const needH = (keyboard.depth * 2.4) / 2 / Math.tan(vFov / 2);
   const dist = Math.max(needW, needH);
@@ -198,7 +186,6 @@ function setStep(next: Step) {
   swTurn.enabled = step === 'switch';
   if (step === 'type') kbTurn.snap(); // 타이핑은 바로 정면·수평으로 고정
   updateDesk();
-  resize();
   scene.fog = step === 'type' ? new Fog(DESK_FOG, fogRange[0], fogRange[1]) : null;
   if (step === 'design' || step === 'switch') stageAnim = step === 'design' && prevStep === 'type' ? 1 : 0;
   prevStep = step;
@@ -408,7 +395,6 @@ function selectDesign(i: number) {
 function applyLook() {
   const look = keyboard.look;
   document.body.className = look.bodyClass;
-  scene.background = BACKDROPS[look.bodyClass] ?? null;
   scene.environmentIntensity = look.envIntensity;
   light.intensity = look.lightIntensity;
   updateDesk();
@@ -471,7 +457,7 @@ renderer.setAnimationLoop((now) => {
   if (sw.update(dt)) dirty = true;
   if (keyboard.update(dt)) dirty = true;
   if (dirty) {
-    if (post.ao) post.render(); else renderer.render(scene, camera);
+    renderer.render(scene, camera);
     dirty = false;
     rendering = true;
   }

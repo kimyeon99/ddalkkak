@@ -15,10 +15,9 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'publ
 
 U = 1.905
 GAP = 0.09
-# SA 프로파일 근사: 키캡이 높고 둥글며 윗면이 구형으로 파였다. src/keyboard/keycapGeometry.ts 의 SA 와 같은 값.
-TOP_INSET = 0.27
-DISH = 0.075
-ROWS = [(1.3, 9), (1.3, 9), (1.15, 4), (1.1, 0), (1.15, -6), (1.15, -6)]  # (높이, 기울기°) 양수면 뒤가 높다
+TOP_INSET = 0.24
+DISH = 0.055
+ROWS = [(1.0, 7), (1.0, 7), (0.86, 3), (0.8, -1), (0.84, -6), (0.84, -6)]  # (높이, 기울기°) 양수면 뒤가 높다
 CAPS = [(1, 0), (1, 1), (2, 1), (1.5, 2), (1, 2), (1.75, 3), (1, 3), (2.25, 3), (2.25, 4), (1, 4), (1.75, 4), (1.25, 5), (6.25, 5), (1, 5)]
 
 LAYOUT_W, LAYOUT_H = 16, 6.25
@@ -92,19 +91,18 @@ def keycap(width_u, row):
         if abs(v.co.z) < 1e-5:
             xn = min(1, abs(v.co.x) / (w_top / 2))
             yn = min(1, abs(v.co.y - y_shift) / (d_top / 2))
-            # 구형 오목면: 가운데가 가장 깊고 네 변으로 갈수록 얕다
-            v.co.z -= dish * max(0.0, 1 - (xn * xn + yn * yn) * 0.5) * (1 - xn ** 8) * (1 - yn ** 8)
+            v.co.z -= dish * (1 - xn * xn) * (1 - yn ** 6)
             v.co.z += tan_t * (v.co.y - y_shift)
     # 옆면 기울기를 윗면에 맞춘다(위쪽 꼭짓점만 이미 움직였으므로 그대로 둔다)
     obj = new_obj(f'cap_{width_u:g}_{row}'.replace('.', 'p'), bm)  # glTF 이름에 점을 쓰면 three가 지운다
     obj.data.materials.append(material('keycap'))
 
     bev = obj.modifiers.new('bevel', 'BEVEL')
-    bev.width = 0.2
-    bev.segments = 6
+    bev.width = 0.11
+    bev.segments = 5
     bev.limit_method = 'ANGLE'
     bev.angle_limit = math.radians(40)
-    bev.profile = 0.68
+    bev.profile = 0.6
     wn = obj.modifiers.new('wn', 'WEIGHTED_NORMAL')
     wn.keep_sharp = False
     finish(obj, 50)
@@ -152,19 +150,9 @@ def case():
 
     # 위 케이스: 바닥은 split, 윗면은 CASE_H, 안쪽은 보강판까지 파인 우물
     top = rounded_box('case_top', w, d, split, CASE_H, 0.9, 12)
-    top.data.materials.append(material('case'))
-    top.data.materials.append(material('chamfer'))
-    # 윗면 바깥 테두리를 45도로 깎아 반짝이는 띠(다이아몬드 컷)를 만든다
-    bm = bmesh.new()
-    bm.from_mesh(top.data)
-    rim = [e for e in bm.edges if all(abs(v.co.z - CASE_H) < 1e-4 for v in e.verts) and all(len(f.verts) > 4 or abs(f.normal.z) < 0.5 for f in e.link_faces)]
-    res = bmesh.ops.bevel(bm, geom=rim, offset=0.22, segments=1, affect='EDGES', profile=0.5)
-    for f in res['faces']:
-        f.material_index = 1
-    bm.to_mesh(top.data)
-    bm.free()
     well = rounded_box('well', inner_w, inner_d, PLATE_Y - 0.4, CASE_H + 1, 0.25, 6)
     boolean_diff(top, well)
+    top.data.materials.append(material('case'))
     edge_bevel(top, 0.12, 4)
     finish(top, 30)
 

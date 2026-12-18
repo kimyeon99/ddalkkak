@@ -24,20 +24,6 @@ export const CHERRY: Profile = {
   ],
 };
 
-// SA 프로파일 근사: 높고 둥근 키캡. tools/blender/build_keyboard.py 와 같은 값.
-export const SA: Profile = {
-  topInset: 0.27,
-  dish: 0.075,
-  rows: [
-    { h: 1.3, tilt: 9 },
-    { h: 1.3, tilt: 9 },
-    { h: 1.15, tilt: 4 },
-    { h: 1.1, tilt: 0 },
-    { h: 1.15, tilt: -6 },
-    { h: 1.15, tilt: -6 },
-  ],
-};
-
 // 노트북 키보드처럼 낮고 평평한 키캡
 export const LOW: Profile = {
   topInset: 0.07,
