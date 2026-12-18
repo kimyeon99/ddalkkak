@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>딸깍 · 키보드 모델 후보 비교</title>
+    <style>
+      body { margin: 0; padding: 24px 16px 48px; font-family: system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background: #efe8de; color: #2b2824; }
+      h1 { margin: 0 0 4px; font-size: 24px; }
+      p.lead { margin: 0 0 24px; color: #7a7166; font-size: 14px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; }
+      @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+      figure { margin: 0; background: #fff8ef; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 24px rgba(60, 45, 30, 0.1); }
+      iframe { display: block; width: 100%; aspect-ratio: 4 / 3; border: 0; background: #ddd; }
+      figcaption { padding: 12px 16px 16px; font-size: 14px; line-height: 1.5; }
+      figcaption b { font-size: 16px; }
+      figcaption span { color: #7a7166; }
+    </style>
+  </head>
+  <body>
+    <h1>키보드 모델 후보 1~5</h1>
+    <p class="lead">Sketchfab 뷰어로 보여줍니다. 끌어서 돌려보고, 마음에 드는 번호를 알려주세요. 모두 CC BY(출처 표시하면 상업 사용 가능)입니다.</p>
+    <div class="grid" id="grid"></div>
+    <script>
+      const MODELS = [
+        ['44bb12d306864e2cb4256a61d4168942', 'Mechanical Keyboard - Aesthetic', 'M.Reslan · 면 1.8만 · 가장 인기'],
+        ['90d61eec0c484332ab562c5f4eda6f52', 'Custom - Mechanical Keyboard', 'unknown.fbx · 면 1.4만'],
+        ['1ba4055c33674567b51b783701ed05ce', 'Mechanical keyboard', 'FelikinRuslan · 면 1.1만'],
+        ['39d5b5611c0f455a9631b21b762b7ba1', 'Knob1 Mechanical Keyboard', 'eltayerkebulan · 면 38만(웹용으로 줄여야 함)'],
+        ['0161b6232216457aa8f4f3393960ec85', 'Mechanical keyboard', 'virtualtimecapsule · 면 60만(아주 정밀, 무거움)'],
+      ];
+      const grid = document.getElementById('grid');
+      MODELS.forEach(([uid, name, meta], i) => {
+        const f = document.createElement('figure');
+        f.innerHTML = `<iframe title="${name}" loading="lazy" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen
+          src="https://sketchfab.com/models/${uid}/embed?ui_theme=dark&dnt=1"></iframe>
+          <figcaption><b>${i + 1}. ${name}</b><br><span>${meta}</span><br>
+          <a href="https://sketchfab.com/3d-models/${uid}" target="_blank" rel="noopener">Sketchfab에서 보기</a></figcaption>`;
+        grid.appendChild(f);
+      });
+    </script>
+  </body>
+</html>
