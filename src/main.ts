@@ -1,11 +1,11 @@
 import './style.css';
 import {
-  Color, DirectionalLight, Group, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
+  Color, DirectionalLight, Fog, Group, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Texture, Timer, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { Keyboard, type Key } from './keyboard/keyboard';
 import { CODE_ALIAS, LAYOUT_W } from './keyboard/layout';
-import { buildContactShadow } from './scene/desk';
+import { buildContactShadow, buildDesk } from './scene/desk';
 import { buildStudioEnv, KEY_LIGHT_DIR } from './scene/studio';
 import { SwitchModel } from './scene/switchModel';
 import { Turntable } from './turntable';
@@ -31,7 +31,7 @@ const scene = new Scene();
 // 카메라는 고정. 물체만 돌린다.
 const camera = new PerspectiveCamera(26, 1, 1, 400);
 const LOOK_AT = new Vector3(0, 1.5, 0.6);
-const VIEW_DIR = new Vector3(-0.08, 0.66, 0.74).normalize();
+const VIEW_DIR = new Vector3(0, 0.66, 0.74).normalize(); // x = 0: 키보드가 화면에서 수평으로 보이게
 const VIEW_DIR_PORTRAIT = new Vector3(0, 0.86, 0.5).normalize();
 
 // ---------- 키보드 ----------
@@ -81,6 +81,8 @@ scene.add(light);
 // ---------- 화질 ----------
 let quality: QualitySettings;
 let envTex: Texture | null = null;
+let desk: ReturnType<typeof buildDesk> | null = null; // 타이핑 단계에서만 보이는 책상
+const DESK_FOG = new Color('#ece3d7');
 
 function applyQuality(tier: Tier) {
   quality = settingsFor(tier);
@@ -95,6 +97,13 @@ function applyQuality(tier: Tier) {
   scene.environment = envTex;
   scene.environmentIntensity = 0.7;
 
+  if (!desk || (desk.material.map?.image as HTMLCanvasElement).width !== quality.woodSize) {
+    if (desk) { scene.remove(desk); desk.geometry.dispose(); desk.material.map?.dispose(); desk.material.roughnessMap?.dispose(); desk.material.dispose(); }
+    desk = buildDesk(renderer, quality.woodSize);
+    desk.visible = step === 'type';
+    scene.add(desk);
+  }
+
   scene.traverse((o) => { const m = (o as { material?: { needsUpdate: boolean } }).material; if (m) m.needsUpdate = true; });
   resize();
   updateQualityLabel();
@@ -107,6 +116,7 @@ const monitor = new FrameMonitor(() => {
 });
 
 // ---------- 카메라 맞추기 ----------
+let fogRange: [number, number] = [80, 180];
 function resize() {
   const w = container.clientWidth, h = container.clientHeight;
   renderer.setSize(w, h, false);
@@ -119,6 +129,8 @@ function resize() {
   const needH = (keyboard.depth * 2.4) / 2 / Math.tan(vFov / 2);
   const dist = Math.max(needW, needH);
   camera.far = dist * 4;
+  scene.fog = step === 'type' ? new Fog(DESK_FOG, dist * 1.3, dist * 3) : null;
+  fogRange = [dist * 1.3, dist * 3];
   camera.position.copy(LOOK_AT).addScaledVector(portrait ? VIEW_DIR_PORTRAIT : VIEW_DIR, dist);
   camera.lookAt(LOOK_AT);
   camera.updateProjectionMatrix();
@@ -153,7 +165,9 @@ function setStep(next: Step) {
   kbStage.visible = step !== 'switch';
   kbTurn.enabled = step === 'design';
   swTurn.enabled = step === 'switch';
-  if (step === 'type') kbTurn.reset();
+  if (step === 'type') kbTurn.snap(); // 타이핑은 바로 정면·수평으로 고정
+  if (desk) desk.visible = step === 'type';
+  scene.fog = step === 'type' ? new Fog(DESK_FOG, fogRange[0], fogRange[1]) : null;
   if (step === 'design' || step === 'switch') stageAnim = step === 'design' && prevStep === 'type' ? 1 : 0;
   prevStep = step;
   renderUI();

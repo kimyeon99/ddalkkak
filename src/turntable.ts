@@ -49,6 +49,15 @@ export class Turntable {
     this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
   }
 
+  /** 애니메이션 없이 바로 정면 자세로 고정한다. */
+  snap() {
+    this.yaw = this.pitch = 0;
+    this.vYaw = this.vPitch = 0;
+    this.dragging = false;
+    this.returning = false;
+    this.target.rotation.set(0, 0, 0);
+  }
+
   get isTilted() {
     return Math.abs(this.pitch) + Math.abs(Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))) * 0.5;
   }
