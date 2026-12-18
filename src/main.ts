@@ -1,50 +1,69 @@
 import './style.css';
 import {
-  Color, DirectionalLight, Fog, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
+  Color, DirectionalLight, Group, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Texture, Timer, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Keyboard, type Key } from './keyboard/keyboard';
 import { CODE_ALIAS, LAYOUT_W } from './keyboard/layout';
-import { buildContactShadow, buildDesk } from './scene/desk';
+import { buildContactShadow } from './scene/desk';
 import { buildStudioEnv, KEY_LIGHT_DIR } from './scene/studio';
+import { SwitchModel } from './scene/switchModel';
+import { Turntable } from './turntable';
 import { SoundEngine } from './audio/engine';
-import { SWITCHES, type SizeClass } from './audio/synth';
+import { SWITCHES, type SizeClass, type SwitchId } from './audio/synth';
 import { FrameMonitor, initialTier, lower, settingsFor, type QualitySettings, type Tier } from './quality';
 import { THEMES } from './keyboard/legends';
 
-const BG = new Color('#E8DFD3');
-
+// 배경은 CSS(2D)로 그리고, 3D 캔버스는 투명하게 겹친다.
 const container = document.getElementById('stage')!;
 const canvas = document.createElement('canvas');
 container.appendChild(canvas);
 
-const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = SRGBColorSpace;
 renderer.toneMapping = NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = PCFShadowMap;
 
 const scene = new Scene();
-scene.background = BG;
-scene.fog = new Fog(BG, 70, 150);
 
+// 카메라는 고정. 물체만 돌린다.
 const camera = new PerspectiveCamera(26, 1, 1, 400);
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.enablePan = false;
-controls.minPolarAngle = MathUtils.degToRad(12);
-controls.maxPolarAngle = MathUtils.degToRad(78);
-controls.minAzimuthAngle = MathUtils.degToRad(-70);
-controls.maxAzimuthAngle = MathUtils.degToRad(70);
-controls.target.set(0, 1.5, 0.6);
+const LOOK_AT = new Vector3(0, 1.5, 0.6);
+const VIEW_DIR = new Vector3(-0.08, 0.66, 0.74).normalize();
+const VIEW_DIR_PORTRAIT = new Vector3(0, 0.86, 0.5).normalize();
 
+// ---------- 키보드 ----------
 const keyboard = new Keyboard(renderer);
-scene.add(keyboard.group);
+const kbPivot = new Group(); // 회전 중심을 키보드 가운데로
+kbPivot.position.copy(LOOK_AT);
+keyboard.group.position.set(-LOOK_AT.x, -LOOK_AT.y, -LOOK_AT.z);
+kbPivot.add(keyboard.group);
+const kbStage = new Group();
+kbStage.add(kbPivot);
+const kbShadow = buildContactShadow(keyboard.width, keyboard.depth);
+kbStage.add(kbShadow);
+scene.add(kbStage);
 
-const contact = buildContactShadow(keyboard.width, keyboard.depth);
-scene.add(contact);
+// ---------- 스위치 ----------
+const SWITCH_SCALE = 7;
+const sw = new SwitchModel();
+const swPivot = new Group();
+swPivot.position.copy(LOOK_AT);
+sw.group.scale.setScalar(SWITCH_SCALE);
+sw.group.position.y = -(sw.height * SWITCH_SCALE) / 2;
+swPivot.add(sw.group);
+const swStage = new Group();
+swStage.add(swPivot);
+const swShadow = buildContactShadow(1.56 * SWITCH_SCALE * 1.4, 1.56 * SWITCH_SCALE * 1.4);
+swShadow.position.y = LOOK_AT.y - (sw.height * SWITCH_SCALE) / 2 - 2.6;
+swShadow.position.z = LOOK_AT.z;
+swStage.add(swShadow);
+scene.add(swStage);
+
+const kbTurn = new Turntable(kbPivot);
+const swTurn = new Turntable(swPivot, 1.3);
 
 const light = new DirectionalLight(new Color(1.0, 0.95, 0.88), 2.8);
 light.position.copy(KEY_LIGHT_DIR).multiplyScalar(60);
@@ -62,7 +81,6 @@ scene.add(light);
 // ---------- 화질 ----------
 let quality: QualitySettings;
 let envTex: Texture | null = null;
-let desk: ReturnType<typeof buildDesk> | null = null;
 
 function applyQuality(tier: Tier) {
   quality = settingsFor(tier);
@@ -71,19 +89,12 @@ function applyQuality(tier: Tier) {
   light.castShadow = quality.shadows;
   if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null as never; }
   light.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
-  contact.material.opacity = quality.shadows ? 0.35 : 0.6;
 
   envTex?.dispose();
   envTex = buildStudioEnv(renderer, quality.envSize);
   scene.environment = envTex;
   scene.environmentIntensity = 0.7;
 
-  if (!desk || (desk.material.map?.image as HTMLCanvasElement).width !== quality.woodSize) {
-    if (desk) { scene.remove(desk); desk.geometry.dispose(); desk.material.map?.dispose(); desk.material.roughnessMap?.dispose(); desk.material.dispose(); }
-    desk = buildDesk(renderer, quality.woodSize);
-    scene.add(desk);
-  }
-  // 그림자 켜짐 여부가 바뀌면 셰이더를 다시 만들어야 한다
   scene.traverse((o) => { const m = (o as { material?: { needsUpdate: boolean } }).material; if (m) m.needsUpdate = true; });
   resize();
   updateQualityLabel();
@@ -96,44 +107,24 @@ const monitor = new FrameMonitor(() => {
 });
 
 // ---------- 카메라 맞추기 ----------
-const VIEW_DIR = new Vector3(-0.08, 0.66, 0.74).normalize();
-const VIEW_DIR_PORTRAIT = new Vector3(0, 0.86, 0.5).normalize();
-let viewDir = VIEW_DIR;
-let fitDistance = 60;
-
 function resize() {
   const w = container.clientWidth, h = container.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // 키보드 폭이 화면 가로에 들어오도록 거리 계산
+  const portrait = camera.aspect < 1;
   const vFov = MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
-  const portrait = camera.aspect < 1;
   const margin = portrait ? 1.05 : 1.25;
-  viewDir = portrait ? VIEW_DIR_PORTRAIT : VIEW_DIR;
   const needW = (keyboard.width * margin) / 2 / Math.tan(hFov / 2);
   const needH = (keyboard.depth * 2.4) / 2 / Math.tan(vFov / 2);
-  fitDistance = Math.max(needW, needH);
-  controls.minDistance = fitDistance * 0.45;
-  controls.maxDistance = fitDistance * 1.6;
-  camera.far = fitDistance * 4;
-  scene.fog = new Fog(BG, fitDistance * 1.3, fitDistance * 3);
+  const dist = Math.max(needW, needH);
+  camera.far = dist * 4;
+  camera.position.copy(LOOK_AT).addScaledVector(portrait ? VIEW_DIR_PORTRAIT : VIEW_DIR, dist);
+  camera.lookAt(LOOK_AT);
   camera.updateProjectionMatrix();
   markDirty();
 }
 window.addEventListener('resize', resize);
-
-// 첫 화면: 조금 멀리서 다가오는 카메라
-let intro = 0;
-const INTRO_SEC = 1.8;
-function placeIntroCamera(t: number) {
-  const e = 1 - Math.pow(1 - t, 3);
-  const dist = fitDistance * (1.35 - 0.35 * e);
-  const az = MathUtils.degToRad(-28 * (1 - e));
-  const dir = viewDir.clone().applyAxisAngle(new Vector3(0, 1, 0), az);
-  camera.position.copy(controls.target).addScaledVector(dir, dist);
-  camera.lookAt(controls.target);
-}
 
 // ---------- 소리 ----------
 const sound = new SoundEngine();
@@ -148,6 +139,28 @@ function panOf(k: Key | undefined) {
   return ((k.def.x + k.def.w / 2) / LAYOUT_W - 0.5) * 1.1;
 }
 
+// ---------- 단계 ----------
+type Step = 'switch' | 'design' | 'type';
+let step: Step = 'switch';
+let switchId: SwitchId = 'linear';
+let themeIndex = 0;
+let stageAnim = 1; // 0 → 1 등장 애니메이션
+
+function setStep(next: Step) {
+  step = next;
+  for (const k of [...held]) up(k);
+  swStage.visible = step === 'switch';
+  kbStage.visible = step !== 'switch';
+  kbTurn.enabled = step === 'design';
+  swTurn.enabled = step === 'switch';
+  if (step === 'type') kbTurn.reset();
+  if (step === 'design' || step === 'switch') stageAnim = step === 'design' && prevStep === 'type' ? 1 : 0;
+  prevStep = step;
+  renderUI();
+  markDirty();
+}
+let prevStep: Step = 'switch';
+
 // ---------- 입력 ----------
 const held = new Set<string>();
 let dirty = true;
@@ -157,15 +170,25 @@ function down(code: string) {
   if (held.has(code)) return;
   held.add(code);
   sound.unlock();
-  const k = keyboard.press(code);
-  sound.play('down', sizeOf(k), panOf(k));
+  if (step === 'switch') {
+    sw.press();
+    sound.play('down', 'normal', 0);
+  } else {
+    const k = keyboard.press(code);
+    sound.play('down', sizeOf(k), panOf(k));
+  }
   hideHint();
   markDirty();
 }
 function up(code: string) {
   if (!held.delete(code)) return;
-  const k = keyboard.release(code);
-  sound.play('up', sizeOf(k), panOf(k));
+  if (step === 'switch') {
+    if (held.size === 0) sw.release();
+    sound.play('up', 'normal', 0);
+  } else {
+    const k = keyboard.release(code);
+    sound.play('up', sizeOf(k), panOf(k));
+  }
   markDirty();
 }
 
@@ -182,58 +205,148 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => up(CODE_ALIAS[e.code] ?? e.code));
 window.addEventListener('blur', () => { for (const c of [...held]) up(c); });
 
-// 화면의 키를 클릭/터치. 키를 맞히면 카메라 회전 대신 키를 누른다.
+// 포인터: 타이핑 단계에선 화면의 키를 누르고, 고르는 단계에선 물체를 돌린다.
 const ray = new Raycaster();
 const ndc = new Vector2();
 const pointerKeys = new Map<number, string>();
-container.addEventListener('pointerdown', (e) => {
+let dragId: number | null = null;
+let tap: { x: number; y: number; t: number; onSwitch: boolean } | null = null;
+
+function pick(e: PointerEvent, objects: import('three').Object3D[]) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(keyboard.pickables, false)[0];
-  if (!hit) return;
-  e.stopPropagation();
-  e.preventDefault();
-  const code = hit.object.userData.code as string;
-  pointerKeys.set(e.pointerId, code);
+  return ray.intersectObjects(objects, true)[0];
+}
+
+container.addEventListener('pointerdown', (e) => {
   container.setPointerCapture(e.pointerId);
-  down(code);
-}, { capture: true });
+  if (step === 'type') {
+    const hit = pick(e, keyboard.pickables);
+    if (!hit) return;
+    const code = hit.object.userData.code as string;
+    pointerKeys.set(e.pointerId, `ptr:${e.pointerId}:${code}`);
+    downPointerKey(code, e.pointerId);
+    return;
+  }
+  if (dragId !== null) return;
+  dragId = e.pointerId;
+  const turn = step === 'switch' ? swTurn : kbTurn;
+  turn.start(e.clientX, e.clientY);
+  tap = { x: e.clientX, y: e.clientY, t: performance.now(), onSwitch: step === 'switch' && !!pick(e, sw.pickables) };
+});
+container.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dragId) return;
+  (step === 'switch' ? swTurn : kbTurn).move(e.clientX, e.clientY, container.clientHeight);
+  markDirty();
+});
 const endPointer = (e: PointerEvent) => {
   const code = pointerKeys.get(e.pointerId);
-  if (code) { pointerKeys.delete(e.pointerId); up(code); }
+  if (code) { pointerKeys.delete(e.pointerId); upPointerKey(code); }
+  if (e.pointerId === dragId) {
+    (step === 'switch' ? swTurn : kbTurn).end();
+    dragId = null;
+    // 스위치를 움직이지 않고 톡 누르면 눌러서 소리를 낸다
+    if (tap?.onSwitch && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 6 && performance.now() - tap.t < 400) {
+      down('ptr-tap');
+      setTimeout(() => up('ptr-tap'), 90);
+    }
+    tap = null;
+  }
 };
 container.addEventListener('pointerup', endPointer);
 container.addEventListener('pointercancel', endPointer);
-controls.addEventListener('change', markDirty);
+
+// 화면 키는 실제 키와 구분해서 held에 넣는다(같은 키를 키보드와 손가락이 동시에 눌러도 꼬이지 않게)
+function downPointerKey(code: string, id: number) {
+  const tag = `ptr:${id}:${code}`;
+  if (held.has(tag)) return;
+  held.add(tag);
+  sound.unlock();
+  const k = keyboard.press(code);
+  sound.play('down', sizeOf(k), panOf(k));
+  hideHint();
+  markDirty();
+}
+function upPointerKey(tag: string) {
+  if (!held.delete(tag)) return;
+  const code = tag.split(':').slice(2).join(':');
+  const k = keyboard.release(code);
+  sound.play('up', sizeOf(k), panOf(k));
+  markDirty();
+}
 
 // ---------- UI ----------
 const hint = document.getElementById('hint')!;
-let hintHidden = false;
-function hideHint() { if (!hintHidden) { hintHidden = true; hint.classList.add('hidden'); } }
+function hideHint() { hint.classList.add('hidden'); }
+function showHint(text: string) { hint.textContent = text; hint.classList.remove('hidden'); }
 
-const switchBar = document.getElementById('switches')!;
-const switchDesc = document.getElementById('switch-desc')!;
-for (const s of SWITCHES) {
+const stepsEl = document.getElementById('steps')!;
+const options = document.getElementById('options')!;
+const desc = document.getElementById('desc')!;
+const backBtn = document.getElementById('back') as HTMLButtonElement;
+const nextBtn = document.getElementById('next') as HTMLButtonElement;
+
+const STEP_ORDER: Step[] = ['switch', 'design', 'type'];
+const HINTS: Record<Step, string> = {
+  switch: '끌어서 돌려보고, 스위치를 누르거나 아무 키나 쳐서 소리를 들어보세요.',
+  design: '끌어서 키보드를 돌려보세요.',
+  type: '아무 키나 눌러보세요. 화면의 키를 눌러도 돼요.',
+};
+
+function renderUI() {
+  for (const el of stepsEl.querySelectorAll<HTMLElement>('[data-step]')) {
+    const i = STEP_ORDER.indexOf(el.dataset.step as Step), cur = STEP_ORDER.indexOf(step);
+    el.classList.toggle('on', i === cur);
+    el.classList.toggle('done', i < cur);
+  }
+  options.replaceChildren();
+  if (step === 'switch') {
+    for (const s of SWITCHES) options.appendChild(optionButton(s.name, s.id === switchId, () => selectSwitch(s.id)));
+    desc.textContent = SWITCHES.find((s) => s.id === switchId)!.desc;
+  } else if (step === 'design') {
+    THEMES.forEach((t, i) => options.appendChild(optionButton(t.name, i === themeIndex, () => selectTheme(i))));
+    desc.textContent = `${THEMES[themeIndex].name} 키캡 · 75% 배열`;
+  } else {
+    desc.textContent = `${SWITCHES.find((s) => s.id === switchId)!.name} · ${THEMES[themeIndex].name}`;
+  }
+  options.hidden = step === 'type';
+  backBtn.hidden = step === 'switch';
+  backBtn.textContent = step === 'type' ? '다시 고르기' : '이전';
+  nextBtn.hidden = step === 'type';
+  nextBtn.textContent = step === 'design' ? '이걸로 타이핑하기' : '다음';
+  showHint(HINTS[step]);
+}
+
+function optionButton(label: string, on: boolean, onClick: () => void) {
   const b = document.createElement('button');
-  b.textContent = s.name;
-  b.dataset.id = s.id;
-  b.addEventListener('click', () => selectSwitch(s.id));
-  switchBar.appendChild(b);
+  b.type = 'button';
+  b.textContent = label;
+  b.classList.toggle('on', on);
+  b.addEventListener('click', onClick);
+  return b;
 }
-function selectSwitch(id: typeof SWITCHES[number]['id']) {
-  sound.switchId = id;
-  sound.unlock();
-  sound.warm(id);
-  for (const b of switchBar.querySelectorAll('button')) b.classList.toggle('on', b.dataset.id === id);
-  switchDesc.textContent = SWITCHES.find((s) => s.id === id)!.desc;
-}
-selectSwitch('linear');
 
-const themeBtn = document.getElementById('theme') as HTMLButtonElement;
-const renderThemeLabel = () => { themeBtn.textContent = `키캡: ${THEMES[keyboard.themeIndex].name}`; };
-themeBtn.addEventListener('click', () => { keyboard.setTheme(keyboard.themeIndex + 1); renderThemeLabel(); markDirty(); });
-renderThemeLabel();
+function selectSwitch(id: SwitchId, fromUser = true) {
+  switchId = id;
+  sound.switchId = id;
+  sw.setType(id);
+  if (fromUser) sound.unlock();
+  sound.warm(id);
+  renderUI();
+  markDirty();
+}
+function selectTheme(i: number) {
+  themeIndex = i;
+  keyboard.setTheme(i);
+  renderUI();
+  markDirty();
+}
+
+nextBtn.addEventListener('click', () => setStep(step === 'switch' ? 'design' : 'type'));
+backBtn.addEventListener('click', () => setStep('switch'));
+// 버튼 위에서 Space/Enter가 버튼을 누르지 않게(타이핑과 겹침)
+for (const b of [nextBtn, backBtn]) b.addEventListener('keydown', (e) => e.preventDefault());
 
 const muteBtn = document.getElementById('mute') as HTMLButtonElement;
 muteBtn.addEventListener('click', () => {
@@ -251,7 +364,8 @@ qualityBtn.addEventListener('click', () => {
 
 // ---------- 루프 ----------
 applyQuality(initialTier());
-placeIntroCamera(0);
+selectSwitch('linear', false);
+setStep('switch');
 
 const timer = new Timer();
 timer.connect(document);
@@ -259,13 +373,22 @@ renderer.setAnimationLoop((now) => {
   timer.update(now);
   const dt = timer.getDelta();
   let rendering = false;
-  if (intro < 1) {
-    intro = Math.min(1, intro + dt / INTRO_SEC);
-    placeIntroCamera(intro);
-    dirty = true;
-  } else if (controls.update(dt)) {
+
+  // 단계가 바뀌면 물체가 아래에서 살짝 떠오르며 나타난다
+  if (stageAnim < 1) {
+    stageAnim = Math.min(1, stageAnim + dt / 0.6);
+    const e = 1 - Math.pow(1 - stageAnim, 3);
+    const stage = step === 'switch' ? swPivot : kbPivot;
+    stage.position.y = LOOK_AT.y - 2.5 * (1 - e);
+    stage.scale.setScalar(0.92 + 0.08 * e);
     dirty = true;
   }
+  if (swStage.visible && swTurn.update(dt)) dirty = true;
+  if (kbStage.visible && kbTurn.update(dt)) dirty = true;
+  // 돌려 놓으면 바닥 그림자가 어색하니 흐리게
+  kbShadow.material.opacity = (quality.shadows ? 0.35 : 0.6) * Math.max(0, 1 - kbTurn.isTilted * 2.5);
+  swShadow.material.opacity = 0.3 * Math.max(0, 1 - Math.abs(swTurn.pitch) * 1.5);
+  if (sw.update(dt)) dirty = true;
   if (keyboard.update(dt)) dirty = true;
   if (dirty) {
     renderer.render(scene, camera);

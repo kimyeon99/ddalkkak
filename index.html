@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#E8DFD3" />
+    <meta name="theme-color" content="#EDE5DA" />
     <meta name="description" content="딸깍: 기계식 키보드 스위치 소리를 브라우저에서 들어보세요." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>딸깍 · 키보드 소리를 눌러보세요</title>
@@ -19,15 +19,24 @@
       <p>키보드 소리를 눌러보세요</p>
     </header>
 
-    <div id="hint" class="hint">아무 키나 눌러보세요. 화면의 키를 눌러도 돼요.</div>
+    <ol id="steps" class="steps">
+      <li data-step="switch">1 축 고르기</li>
+      <li data-step="design">2 키보드 고르기</li>
+      <li data-step="type">3 타이핑</li>
+    </ol>
+
+    <div id="hint" class="hint"></div>
 
     <nav class="panel">
-      <div id="switches" class="segmented" role="group" aria-label="스위치 종류"></div>
-      <p id="switch-desc" class="desc"></p>
+      <div id="options" class="segmented" role="group" aria-label="선택지"></div>
+      <p id="desc" class="desc"></p>
+      <div class="actions">
+        <button id="back" type="button" class="ghost">이전</button>
+        <button id="next" type="button" class="primary">다음</button>
+      </div>
     </nav>
 
     <div class="corner">
-      <button id="theme" type="button"></button>
       <button id="mute" type="button">소리 켜짐</button>
       <button id="quality" type="button"></button>
     </div>

@@ -7,13 +7,12 @@ export interface QualitySettings {
   shadows: boolean;
   shadowMapSize: number;
   envSize: number;
-  woodSize: number;
 }
 
 const PRESETS: Record<Tier, Omit<QualitySettings, 'tier'>> = {
-  high: { maxDpr: 2, shadows: true, shadowMapSize: 2048, envSize: 512, woodSize: 1024 },
-  medium: { maxDpr: 1.5, shadows: true, shadowMapSize: 1024, envSize: 256, woodSize: 1024 },
-  low: { maxDpr: 1, shadows: false, shadowMapSize: 512, envSize: 256, woodSize: 512 },
+  high: { maxDpr: 2, shadows: true, shadowMapSize: 2048, envSize: 512 },
+  medium: { maxDpr: 1.5, shadows: true, shadowMapSize: 1024, envSize: 256 },
+  low: { maxDpr: 1, shadows: false, shadowMapSize: 512, envSize: 256 },
 };
 
 export function settingsFor(tier: Tier): QualitySettings {

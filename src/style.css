@@ -8,7 +8,12 @@
   color: var(--ink);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #e8dfd3; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+/* 2D 배경: 시점이 바뀌지 않는 종이 질감 벽 */
+body {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 42%, #f6f0e8 0%, #ece3d7 55%, #dccfbf 100%);
+}
 body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 
 #stage { position: fixed; inset: 0; touch-action: none; }
@@ -22,8 +27,16 @@ body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user
 .brand h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
 .brand p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
 
+.steps {
+  position: fixed; top: max(24px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted);
+}
+.steps li { padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+.steps li.on { background: var(--ink); color: #fff8ef; font-weight: 600; }
+.steps li.done { color: var(--ink); }
+
 .hint {
-  position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
+  position: fixed; top: 14%; left: 50%; transform: translateX(-50%);
   padding: 10px 18px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(10px);
   border: 1px solid var(--line); font-size: 14px; color: var(--muted); pointer-events: none;
   transition: opacity 0.6s ease, transform 0.6s ease; white-space: nowrap;
@@ -46,6 +59,13 @@ body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user
 }
 .segmented button.on { background: var(--ink); color: #fff8ef; }
 .desc { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+.segmented[hidden], .actions button[hidden] { display: none; }
+.actions { display: flex; gap: 8px; }
+.actions button {
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; border-radius: 999px; padding: 10px 22px; white-space: nowrap;
+}
+.actions .primary { background: var(--accent); color: #fff; border: 0; box-shadow: 0 6px 20px rgba(226, 104, 63, 0.3); }
+.actions .ghost { background: var(--glass); color: var(--ink); border: 1px solid var(--line); backdrop-filter: blur(10px); }
 
 .corner { position: fixed; top: max(20px, env(safe-area-inset-top)); right: 20px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .corner button {
@@ -58,8 +78,10 @@ body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user
 @media (max-width: 640px) {
   .brand h1 { font-size: 22px; }
   .brand p { font-size: 12px; }
-  .corner { top: auto; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 92px); right: 50%; transform: translateX(50%); flex-wrap: nowrap; width: max-content; }
+  .corner { top: auto; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 150px); right: 50%; transform: translateX(50%); flex-wrap: nowrap; width: max-content; }
   .corner button { font-size: 12px; padding: 6px 10px; }
   .segmented button { padding: 8px 14px; font-size: 14px; }
-  .hint { top: 18%; font-size: 13px; }
+  .hint { top: 16%; font-size: 12px; white-space: normal; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+  .steps { top: calc(max(20px, env(safe-area-inset-top)) + 62px); font-size: 12px; }
+  .hint { top: calc(max(20px, env(safe-area-inset-top)) + 110px); }
 }
