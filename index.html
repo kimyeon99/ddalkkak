@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#E8DFD3" />
+    <meta name="description" content="딸깍: 기계식 키보드 스위치 소리를 브라우저에서 들어보세요." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>딸깍 · 키보드 소리를 눌러보세요</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div class="vignette"></div>
+
+    <header class="brand">
+      <h1>딸깍</h1>
+      <p>키보드 소리를 눌러보세요</p>
+    </header>
+
+    <div id="hint" class="hint">아무 키나 눌러보세요. 화면의 키를 눌러도 돼요.</div>
+
+    <nav class="panel">
+      <div id="switches" class="segmented" role="group" aria-label="스위치 종류"></div>
+      <p id="switch-desc" class="desc"></p>
+    </nav>
+
+    <div class="corner">
+      <button id="theme" type="button"></button>
+      <button id="mute" type="button">소리 켜짐</button>
+      <button id="quality" type="button"></button>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

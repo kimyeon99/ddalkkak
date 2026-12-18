@@ -1,0 +1,21 @@
+{
+  "name": "ddalkkak",
+  "private": true,
+  "version": "0.1.0",
+  "description": "딸깍: 브라우저에서 기계식 키보드 스위치 소리를 들어보는 3D 프로토타입",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
