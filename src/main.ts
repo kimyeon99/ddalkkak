@@ -1,6 +1,6 @@
 import './style.css';
 import {
-  Color, DirectionalLight, Fog, Group, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
+  Color, DirectionalLight, Fog, Group, Mesh, MeshToonMaterial, PlaneGeometry, MathUtils, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Texture, Timer, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { Keyboard, type Key } from './keyboard/keyboard';
@@ -13,6 +13,7 @@ import { SoundEngine } from './audio/engine';
 import { SWITCHES, type SizeClass, type SwitchId } from './audio/synth';
 import { FrameMonitor, initialTier, lower, settingsFor, type QualitySettings, type Tier } from './quality';
 import { THEMES } from './keyboard/legends';
+import { LOOKS } from './keyboard/looks';
 
 // 배경은 CSS(2D)로 그리고, 3D 캔버스는 투명하게 겹친다.
 const container = document.getElementById('stage')!;
@@ -35,16 +36,33 @@ const VIEW_DIR = new Vector3(0, 0.66, 0.74).normalize(); // x = 0: 키보드가 
 const VIEW_DIR_PORTRAIT = new Vector3(0, 0.86, 0.5).normalize();
 
 // ---------- 키보드 ----------
-const keyboard = new Keyboard(renderer);
+// 2단계 선택지: 디자인 시안(LOOKS) + 지금 디자인의 색 테마
+const DESIGNS = [
+  { look: 0, theme: 0, name: '크림' },
+  { look: 0, theme: 1, name: '먹' },
+  { look: 1, theme: -1, name: LOOKS[1].name },
+  { look: 2, theme: -1, name: LOOKS[2].name },
+  { look: 3, theme: -1, name: LOOKS[3].name },
+];
+const startDesign = Math.max(0, DESIGNS.findIndex((d) => LOOKS[d.look].id === new URLSearchParams(location.search).get('look')));
+
+let keyboard = new Keyboard(renderer, LOOKS[DESIGNS[startDesign].look]);
 const kbPivot = new Group(); // 회전 중심을 키보드 가운데로
 kbPivot.position.copy(LOOK_AT);
 keyboard.group.position.set(-LOOK_AT.x, -LOOK_AT.y, -LOOK_AT.z);
 kbPivot.add(keyboard.group);
 const kbStage = new Group();
 kbStage.add(kbPivot);
-const kbShadow = buildContactShadow(keyboard.width, keyboard.depth);
+let kbShadow = buildContactShadow(keyboard.width, keyboard.depth);
 kbStage.add(kbShadow);
 scene.add(kbStage);
+
+// 카툰 시안용 단색 책상
+const toonDesk = new Mesh(new PlaneGeometry(240, 240), new MeshToonMaterial({ color: '#F6DDBE' }));
+toonDesk.rotation.x = -Math.PI / 2;
+toonDesk.receiveShadow = false; // 셀 셰이딩에선 그림자가 새까맣게 나와서 접지 그림자만 쓴다
+toonDesk.visible = false;
+scene.add(toonDesk);
 
 // ---------- 스위치 ----------
 const SWITCH_SCALE = 7;
@@ -95,13 +113,13 @@ function applyQuality(tier: Tier) {
   envTex?.dispose();
   envTex = buildStudioEnv(renderer, quality.envSize);
   scene.environment = envTex;
-  scene.environmentIntensity = 0.7;
+  scene.environmentIntensity = keyboard.look.envIntensity;
 
   if (!desk || (desk.material.map?.image as HTMLCanvasElement).width !== quality.woodSize) {
     if (desk) { scene.remove(desk); desk.geometry.dispose(); desk.material.map?.dispose(); desk.material.roughnessMap?.dispose(); desk.material.dispose(); }
     desk = buildDesk(renderer, quality.woodSize);
-    desk.visible = step === 'type';
     scene.add(desk);
+    updateDesk();
   }
 
   scene.traverse((o) => { const m = (o as { material?: { needsUpdate: boolean } }).material; if (m) m.needsUpdate = true; });
@@ -155,7 +173,7 @@ function panOf(k: Key | undefined) {
 type Step = 'switch' | 'design' | 'type';
 let step: Step = 'switch';
 let switchId: SwitchId = 'linear';
-let themeIndex = 0;
+let designIndex = startDesign;
 let stageAnim = 1; // 0 → 1 등장 애니메이션
 
 function setStep(next: Step) {
@@ -166,7 +184,7 @@ function setStep(next: Step) {
   kbTurn.enabled = step === 'design';
   swTurn.enabled = step === 'switch';
   if (step === 'type') kbTurn.snap(); // 타이핑은 바로 정면·수평으로 고정
-  if (desk) desk.visible = step === 'type';
+  updateDesk();
   scene.fog = step === 'type' ? new Fog(DESK_FOG, fogRange[0], fogRange[1]) : null;
   if (step === 'design' || step === 'switch') stageAnim = step === 'design' && prevStep === 'type' ? 1 : 0;
   prevStep = step;
@@ -319,10 +337,11 @@ function renderUI() {
     for (const s of SWITCHES) options.appendChild(optionButton(s.name, s.id === switchId, () => selectSwitch(s.id)));
     desc.textContent = SWITCHES.find((s) => s.id === switchId)!.desc;
   } else if (step === 'design') {
-    THEMES.forEach((t, i) => options.appendChild(optionButton(t.name, i === themeIndex, () => selectTheme(i))));
-    desc.textContent = `${THEMES[themeIndex].name} 키캡 · 75% 배열`;
+    DESIGNS.forEach((d, i) => options.appendChild(optionButton(d.name, i === designIndex, () => selectDesign(i))));
+    const d = DESIGNS[designIndex];
+    desc.textContent = d.theme >= 0 ? `${THEMES[d.theme].name} 키캡 · 75% 배열` : LOOKS[d.look].desc;
   } else {
-    desc.textContent = `${SWITCHES.find((s) => s.id === switchId)!.name} · ${THEMES[themeIndex].name}`;
+    desc.textContent = `${SWITCHES.find((s) => s.id === switchId)!.name} · ${DESIGNS[designIndex].name}`;
   }
   options.hidden = step === 'type';
   backBtn.hidden = step === 'switch';
@@ -350,11 +369,41 @@ function selectSwitch(id: SwitchId, fromUser = true) {
   renderUI();
   markDirty();
 }
-function selectTheme(i: number) {
-  themeIndex = i;
-  keyboard.setTheme(i);
+function selectDesign(i: number) {
+  const d = DESIGNS[i];
+  designIndex = i;
+  if (keyboard.look !== LOOKS[d.look]) {
+    for (const c of [...held]) up(c);
+    kbPivot.remove(keyboard.group);
+    keyboard.dispose();
+    keyboard = new Keyboard(renderer, LOOKS[d.look]);
+    keyboard.group.position.set(-LOOK_AT.x, -LOOK_AT.y, -LOOK_AT.z);
+    kbPivot.add(keyboard.group);
+    kbStage.remove(kbShadow);
+    kbShadow.geometry.dispose(); kbShadow.material.dispose();
+    kbShadow = buildContactShadow(keyboard.width, keyboard.depth);
+    kbStage.add(kbShadow);
+    applyLook();
+  }
+  if (d.theme >= 0) keyboard.setTheme(d.theme);
   renderUI();
   markDirty();
+}
+
+// 시안마다 배경, 조명 세기, 책상이 다르다
+function applyLook() {
+  const look = keyboard.look;
+  document.body.className = look.bodyClass;
+  scene.environmentIntensity = look.envIntensity;
+  light.intensity = look.lightIntensity;
+  updateDesk();
+  resize();
+}
+function updateDesk() {
+  const toon = keyboard.look.toon;
+  if (desk) desk.visible = step === 'type' && !toon;
+  toonDesk.visible = step === 'type' && toon;
+  document.body.classList.toggle('on-desk', step === 'type'); // 책상 위에서는 어두운 글자
 }
 
 nextBtn.addEventListener('click', () => setStep(step === 'switch' ? 'design' : 'type'));
@@ -378,6 +427,8 @@ qualityBtn.addEventListener('click', () => {
 
 // ---------- 루프 ----------
 applyQuality(initialTier());
+applyLook();
+if (DESIGNS[startDesign].theme > 0) keyboard.setTheme(DESIGNS[startDesign].theme);
 selectSwitch('linear', false);
 setStep('switch');
 

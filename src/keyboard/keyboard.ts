@@ -1,16 +1,45 @@
 import {
-  Color, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Shape, WebGLRenderer,
+  BackSide, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, NearestFilter, Object3D, RedFormat, Shape, WebGLRenderer,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { KEYS, LAYOUT_H, LAYOUT_W, type KeyDef } from './layout';
 import { buildKeycap, U } from './keycapGeometry';
 import { buildAtlas, THEMES, type Theme } from './legends';
+import { LOOKS, type Look } from './looks';
 
-const TRAVEL = 0.4; // 4mm
-const BEZEL = 1.1;
-const CASE_H = 2.0;
-const PLATE_Y = 1.05; // 케이스 바닥에서 보강판까지
-const CAP_LIFT = 0.75; // 보강판에서 키캡 윗면까지(누르지 않았을 때) - 줄별 높이는 따로 더한다
+// 만화풍: 3단계 명암
+function toonGradient() {
+  const t = new DataTexture(new Uint8Array([90, 175, 255]), 3, 1, RedFormat);
+  t.minFilter = t.magFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+// 만화풍 외곽선: 뒷면을 법선 방향으로 조금 부풀려 검게 그린다
+function outlineMaterial(thickness: number, color: string) {
+  const m = new MeshBasicMaterial({ color, side: BackSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normalize(normal) * ${thickness.toFixed(3)};`);
+  };
+  return m;
+}
+
+// 노브: 표면에 가는 홈(널링)을 낸 원기둥
+function knobGeometry(r: number, h: number) {
+  const g = new CylinderGeometry(r, r, h, 120, 1, false);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
+    const rr = Math.hypot(x, z);
+    if (rr < r * 0.99 || Math.abs(Math.abs(y) - h / 2) < 1e-4 && rr < r * 0.999) continue;
+    const a = Math.atan2(z, x);
+    const k = 1 + 0.035 * (Math.sin(a * 60) > 0 ? 1 : -1);
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 export interface Key {
   def: KeyDef;
@@ -41,45 +70,100 @@ export class Keyboard {
   readonly group = new Group();
   readonly keys: Key[] = [];
   readonly byCode = new Map<string, Key>();
-  readonly width = LAYOUT_W * U + BEZEL * 2;
-  readonly depth = LAYOUT_H * U + BEZEL * 2;
-  readonly height = CASE_H;
-  private readonly capMat: MeshPhysicalMaterial;
-  private readonly caseMat: MeshPhysicalMaterial;
-  private readonly plateMat: MeshStandardMaterial;
-  private readonly housingMat = new MeshStandardMaterial({ color: '#3b3b3f', roughness: 0.45, metalness: 0 });
+  readonly width: number;
+  readonly depth: number;
+  readonly height: number;
+  private readonly capMat: MeshPhysicalMaterial | MeshToonMaterial;
+  private readonly caseMat: MeshPhysicalMaterial | MeshToonMaterial;
+  private readonly plateMat: MeshStandardMaterial | MeshToonMaterial;
+  private readonly housingMat: MeshStandardMaterial | MeshToonMaterial;
+  private readonly outlineMat: MeshBasicMaterial | null;
   private readonly atlas;
+  private readonly keyDefs: KeyDef[];
+  private readonly plateY: number;
+  private readonly travel: number;
   themeIndex = 0;
 
-  constructor(renderer: WebGLRenderer) {
-    const theme = THEMES[0];
-    this.atlas = buildAtlas(KEYS, renderer, theme);
+  constructor(renderer: WebGLRenderer, readonly look: Look = LOOKS[0]) {
+    const theme = look.theme;
+    this.width = LAYOUT_W * U + look.bezel * 2;
+    this.depth = LAYOUT_H * U + look.bezel * 2;
+    this.height = look.caseH;
+    this.plateY = look.caseH - 0.15 - look.capLift - 0.05; // 케이스 바닥에서 보강판까지
+    this.travel = Math.min(0.4, look.capLift - 0.04);
+    this.keyDefs = look.knob ? KEYS.filter((k) => k.code !== 'Delete') : KEYS;
+    this.atlas = buildAtlas(this.keyDefs, renderer, theme, look.profile);
 
-    this.capMat = new MeshPhysicalMaterial({
-      map: this.atlas.texture,
-      roughness: 0.62,
-      metalness: 0,
-      sheen: 0.25,
-      sheenRoughness: 0.8,
-      sheenColor: new Color('#ffffff'),
-    });
-    this.caseMat = new MeshPhysicalMaterial({
-      color: theme.case,
-      roughness: 0.38,
-      metalness: 0.85,
-      clearcoat: 0.15,
-      clearcoatRoughness: 0.5,
-    });
-    this.plateMat = new MeshStandardMaterial({ color: theme.plate, roughness: 0.55, metalness: 0.6 });
+    if (look.toon) {
+      const grad = toonGradient();
+      this.capMat = new MeshToonMaterial({ map: this.atlas.texture, gradientMap: grad });
+      this.caseMat = new MeshToonMaterial({ color: theme.case, gradientMap: grad });
+      this.plateMat = new MeshToonMaterial({ color: theme.plate, gradientMap: grad });
+      this.housingMat = new MeshToonMaterial({ color: theme.plate, gradientMap: grad });
+      this.outlineMat = outlineMaterial(0.045, '#3a2e44');
+    } else {
+      this.capMat = new MeshPhysicalMaterial({
+        map: this.atlas.texture,
+        roughness: look.capRough,
+        metalness: 0,
+        sheen: 0.25,
+        sheenRoughness: 0.8,
+        sheenColor: new Color('#ffffff'),
+      });
+      this.caseMat = new MeshPhysicalMaterial({
+        color: theme.case,
+        roughness: look.caseRough,
+        metalness: look.caseMetal,
+        clearcoat: 0.15,
+        clearcoatRoughness: 0.5,
+      });
+      this.plateMat = new MeshStandardMaterial({ color: theme.plate, roughness: 0.55, metalness: 0.6 });
+      this.housingMat = new MeshStandardMaterial({ color: '#3b3b3f', roughness: 0.45, metalness: 0 });
+      this.outlineMat = null;
+    }
 
     this.buildCase();
     this.buildKeys();
+    if (look.knob) this.buildKnob();
+  }
+
+  private outline(mesh: Mesh) {
+    if (!this.outlineMat) return;
+    const o = new Mesh(mesh.geometry, this.outlineMat);
+    o.castShadow = false;
+    mesh.add(o);
+  }
+
+  private buildKnob() {
+    const del = KEYS.find((k) => k.code === 'Delete')!;
+    const x0 = -(LAYOUT_W * U) / 2, z0 = -(LAYOUT_H * U) / 2;
+    const top = this.plateY + 0.15 + this.look.capLift + 1.25;
+    const bottom = this.plateY + 0.6;
+    const knob = new Mesh(knobGeometry(0.82, top - bottom), new MeshPhysicalMaterial({
+      color: this.look.theme.caps.accent.bg, metalness: 0.9, roughness: 0.32, clearcoat: 0.3,
+    }));
+    knob.position.set(x0 + (del.x + 0.5) * U, (top + bottom) / 2, z0 + (del.y + 0.5) * U);
+    knob.castShadow = true;
+    this.group.add(knob);
+  }
+
+  dispose() {
+    const mats = new Set<Material>();
+    this.group.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => mats.add(x));
+    });
+    mats.forEach((m) => m.dispose());
+    this.atlas.texture.dispose();
   }
 
   private buildCase() {
     const w = this.width, d = this.depth;
     // 케이스 벽: 바깥 둥근 사각형에서 안쪽을 뚫어 압출
-    const outer = roundedRectShape(w, d, 0.9);
+    const CASE_H = this.look.caseH, PLATE_Y = this.plateY;
+    const outer = roundedRectShape(w, d, this.look.caseRadius);
     const innerW = LAYOUT_W * U + 0.3, innerD = LAYOUT_H * U + 0.3;
     outer.holes.push(roundedRectShape(innerW, innerD, 0.25));
     const wallGeo = new ExtrudeGeometry(outer, {
@@ -91,6 +175,7 @@ export class Keyboard {
     walls.castShadow = true;
     walls.receiveShadow = true;
     this.group.add(walls);
+    this.outline(walls);
 
     // 케이스 바닥 안쪽(보강판 아래가 비어 보이지 않게)
     const floorGeo = new ExtrudeGeometry(roundedRectShape(innerW + 0.2, innerD + 0.2, 0.3), { depth: PLATE_Y, bevelEnabled: false });
@@ -108,12 +193,13 @@ export class Keyboard {
     this.group.add(plate);
 
     // 스위치 하우징(키캡 아래 틈으로 보이는 부분)
-    const housingGeo = new RoundedBoxGeometry(1.4, 0.55, 1.4, 2, 0.08);
-    const housings = new InstancedMesh(housingGeo, this.housingMat, KEYS.length);
+    const housingH = Math.min(0.55, this.look.capLift - 0.02);
+    const housingGeo = new RoundedBoxGeometry(1.4, housingH, 1.4, 2, Math.min(0.08, housingH / 2 - 0.01));
+    const housings = new InstancedMesh(housingGeo, this.housingMat, this.keyDefs.length);
     const m = new Matrix4();
     const x0 = -(LAYOUT_W * U) / 2, z0 = -(LAYOUT_H * U) / 2;
-    KEYS.forEach((def, i) => {
-      m.makeTranslation(x0 + (def.x + def.w / 2) * U, PLATE_Y + 0.15 + 0.275, z0 + (def.y + 0.5) * U);
+    this.keyDefs.forEach((def, i) => {
+      m.makeTranslation(x0 + (def.x + def.w / 2) * U, PLATE_Y + 0.15 + housingH / 2, z0 + (def.y + 0.5) * U);
       housings.setMatrixAt(i, m);
     });
     housings.receiveShadow = true;
@@ -122,16 +208,17 @@ export class Keyboard {
 
   private buildKeys() {
     const x0 = -(LAYOUT_W * U) / 2, z0 = -(LAYOUT_H * U) / 2;
-    for (const def of KEYS) {
+    for (const def of this.keyDefs) {
       const cell = this.atlas.cells.get(def.code)!;
-      const { geo, shape } = buildKeycap(def.w, def.row, cell);
+      const { geo, shape } = buildKeycap(def.w, def.row, cell, this.look.profile);
       const mesh = new Mesh(geo, this.capMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      const restY = PLATE_Y + 0.15 + CAP_LIFT + shape.hCenter;
+      const restY = this.plateY + 0.15 + this.look.capLift + shape.hCenter;
       mesh.position.set(x0 + (def.x + def.w / 2) * U, restY, z0 + (def.y + 0.5) * U);
       mesh.userData.code = def.code;
       this.group.add(mesh);
+      this.outline(mesh);
       const key: Key = { def, mesh, restY, offset: 0, vel: 0, down: false };
       this.keys.push(key);
       this.byCode.set(def.code, key);
@@ -167,7 +254,7 @@ export class Keyboard {
     let moving = false;
     const step = Math.min(dt, 1 / 30);
     for (const k of this.keys) {
-      const target = k.down ? TRAVEL : 0;
+      const target = k.down ? this.travel : 0;
       if (!k.down && k.offset === 0 && k.vel === 0) continue;
       // 누를 땐 빠르고 단단하게, 뗄 땐 스프링이 약간 튕기게
       const stiff = k.down ? 2600 : 1400;
@@ -178,7 +265,7 @@ export class Keyboard {
         const acc = stiff * (target - k.offset) - damp * k.vel;
         k.vel += acc * h;
         k.offset += k.vel * h;
-        if (k.offset > TRAVEL) { k.offset = TRAVEL; k.vel = 0; }
+        if (k.offset > this.travel) { k.offset = this.travel; k.vel = 0; }
       }
       if (!k.down && Math.abs(k.offset) < 1e-4 && Math.abs(k.vel) < 1e-3) { k.offset = 0; k.vel = 0; }
       else moving = true;

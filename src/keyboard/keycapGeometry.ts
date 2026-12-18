@@ -3,22 +3,37 @@ import { BufferGeometry, Float32BufferAttribute } from 'three';
 // 단위: cm. 키캡을 둥근 사각형 단면을 위로 쌓아 만든다(체리 프로파일 근사).
 export const U = 1.905;
 const GAP = 0.09; // 키캡 사이 틈의 절반
-const TOP_INSET = 0.24; // 윗면이 아랫면보다 안쪽으로 들어간 정도
-const DISH = 0.055; // 윗면 오목한 깊이
 
-// 줄마다 높이와 윗면 기울기(도). 기울기가 양수면 뒤쪽이 높다.
-const ROW_SCULPT = [
-  { h: 1.0, tilt: 7 },
-  { h: 1.0, tilt: 7 },
-  { h: 0.86, tilt: 3 },
-  { h: 0.8, tilt: -1 },
-  { h: 0.84, tilt: -6 },
-  { h: 0.84, tilt: -6 },
-];
+/** 키캡 프로파일. 줄마다 높이(cm)와 윗면 기울기(도, 양수면 뒤쪽이 높다). */
+export interface Profile {
+  topInset: number; // 윗면이 아랫면보다 안쪽으로 들어간 정도
+  dish: number; // 윗면 오목한 깊이
+  rows: { h: number; tilt: number }[];
+}
+
+export const CHERRY: Profile = {
+  topInset: 0.24,
+  dish: 0.055,
+  rows: [
+    { h: 1.0, tilt: 7 },
+    { h: 1.0, tilt: 7 },
+    { h: 0.86, tilt: 3 },
+    { h: 0.8, tilt: -1 },
+    { h: 0.84, tilt: -6 },
+    { h: 0.84, tilt: -6 },
+  ],
+};
+
+// 노트북 키보드처럼 낮고 평평한 키캡
+export const LOW: Profile = {
+  topInset: 0.07,
+  dish: 0.012,
+  rows: Array.from({ length: 6 }, () => ({ h: 0.42, tilt: 0 })),
+};
 
 /** 윗면 가로/세로 비율. 아틀라스 셀이 같은 비율이어야 글자가 늘어나지 않는다. */
-export function topAspect(widthU: number) {
-  return (widthU * U - GAP * 2 - TOP_INSET * 2) / (U - GAP * 2 - TOP_INSET * 2 - 0.06);
+export function topAspect(widthU: number, profile: Profile = CHERRY) {
+  return (widthU * U - GAP * 2 - profile.topInset * 2) / (U - GAP * 2 - profile.topInset * 2 - 0.06);
 }
 
 export interface CapShape {
@@ -44,8 +59,9 @@ function roundedRect(w: number, d: number, r: number, seg: number): [number, num
 /**
  * uv: 윗면을 아틀라스의 셀(u0,v0)-(u1,v1)에 투영한다. 옆면은 셀 안쪽 모서리 한 점(배경색)을 쓴다.
  */
-export function buildKeycap(widthU: number, row: number, cell: [number, number, number, number], seg = 5): { geo: BufferGeometry; shape: CapShape } {
-  const sculpt = ROW_SCULPT[row] ?? ROW_SCULPT[3];
+export function buildKeycap(widthU: number, row: number, cell: [number, number, number, number], profile: Profile = CHERRY, seg = 5): { geo: BufferGeometry; shape: CapShape } {
+  const TOP_INSET = profile.topInset, DISH = profile.dish;
+  const sculpt = profile.rows[row] ?? profile.rows[3];
   const wBot = widthU * U - GAP * 2, dBot = U - GAP * 2;
   const wTop = wBot - TOP_INSET * 2, dTop = dBot - TOP_INSET * 2 - 0.06;
   const H = sculpt.h;

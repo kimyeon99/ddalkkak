@@ -1,6 +1,6 @@
 import { CanvasTexture, SRGBColorSpace, WebGLRenderer } from 'three';
 import type { KeyDef, KeyKind } from './layout';
-import { topAspect } from './keycapGeometry';
+import { CHERRY, topAspect, type Profile } from './keycapGeometry';
 
 export interface Theme {
   name: string;
@@ -41,7 +41,7 @@ export interface Atlas {
   redraw(theme: Theme): void;
 }
 
-export function buildAtlas(keys: KeyDef[], renderer: WebGLRenderer, theme: Theme): Atlas {
+export function buildAtlas(keys: KeyDef[], renderer: WebGLRenderer, theme: Theme, profile: Profile = CHERRY): Atlas {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS;
   canvas.height = ATLAS;
@@ -52,7 +52,7 @@ export function buildAtlas(keys: KeyDef[], renderer: WebGLRenderer, theme: Theme
   const rects = new Map<string, [number, number, number, number]>();
   let x = 0, y = 0;
   for (const k of keys) {
-    const w = Math.round(topAspect(k.w) * PX_PER_U);
+    const w = Math.round(topAspect(k.w, profile) * PX_PER_U);
     if (x + w + 8 > ATLAS) { x = 8; y += PX_PER_U + 8; }
     if (x === 0) { x = 8; y = 8; }
     rects.set(k.code, [x, y, w, PX_PER_U]);

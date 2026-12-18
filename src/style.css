@@ -10,10 +10,20 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 /* 2D 배경: 시점이 바뀌지 않는 종이 질감 벽 */
-body {
+body, body.bg-paper {
   background:
     radial-gradient(ellipse 80% 60% at 50% 42%, #f6f0e8 0%, #ece3d7 55%, #dccfbf 100%);
 }
+/* 시안별 2D 배경 */
+body.bg-studio { background: radial-gradient(ellipse 75% 65% at 50% 40%, #3b5578 0%, #1d2b40 55%, #0f1622 100%); }
+body.bg-toon {
+  background-color: #f3e6ff;
+  background-image: radial-gradient(#e2cdf7 2px, transparent 2px);
+  background-size: 26px 26px;
+}
+body.bg-slim { background: linear-gradient(180deg, #e9ebef 0%, #d5d8de 100%); }
+body.bg-studio:not(.on-desk) .brand h1, body.bg-studio:not(.on-desk) .brand p, body.bg-studio:not(.on-desk) .desc, body.bg-studio:not(.on-desk) .steps li { color: #e8eef7; }
+body.bg-studio:not(.on-desk) .steps li.on { background: #e8eef7; color: #1d2b40; }
 body { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 
 #stage { position: fixed; inset: 0; touch-action: none; }
